@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AmountText } from '@/components/AmountText';
 import { AppText } from '@/components/AppText';
@@ -19,8 +19,8 @@ import { useSavings } from '@/data/savings';
 import { useCollapsedLists } from '@/hooks/useCollapsedLists';
 import { toHebrewError } from '@/lib/errors';
 import { LOCATION_TYPES } from '@/lib/locationTypes';
-import { buildRows, dropTarget, filterSavings, inOrder, type HomeRow } from '@/lib/savingLists';
-import type { LocationType, SavingWithBalance } from '@/lib/types';
+import { buildRows, dropTarget, filterSavings, inOrder, neighbourTarget, type HomeRow } from '@/lib/savingLists';
+import type { LocationType, SavingList, SavingWithBalance } from '@/lib/types';
 import { physicalLeft } from '@/theme/rtl';
 import { colors, radius, shadow, space } from '@/theme/tokens';
 
@@ -32,13 +32,31 @@ export default function Home() {
   const place = usePlaceSaving();
   const [collapsed, toggleCollapsed] = useCollapsedLists();
   const [dialog, setDialog] = useState<ListDialogTarget | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearching] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const [query, setQuery] = useState('');
   const [type, setType] = useState<LocationType | null>(null);
   const justDragged = useRef(false);
 
   const all = savings.data ?? [];
   const allLists = inOrder(lists.data ?? []);
+  const searching = searchOpen && all.length > 0;
+  const rows = buildRows(all, allLists, collapsed);
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery('');
+    setType(null);
+  };
+
+  // Android back closes the search before leaving the screen.
+  useEffect(() => {
+    if (!searching) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeSearch();
+      return true;
+    });
+    return () => sub.remove();
+  });
   const total = all.reduce((sum, s) => sum + s.balance_agorot, 0);
   const openNew = (listId?: string) =>
     router.push(listId ? { pathname: '/saving/new', params: { listId } } : '/saving/new');
@@ -61,7 +79,18 @@ export default function Home() {
   );
 
   const renderRow = (r: HomeRow) => {
-    if (r.type === 'saving') return <SavingCard saving={r.saving} onPress={() => openSaving(r.saving.id)} />;
+    if (r.type === 'saving') {
+      return (
+        <SavingCard
+          saving={r.saving}
+          onPress={() => openSaving(r.saving.id)}
+          onMove={(direction) => {
+            const t = neighbourTarget(rows, r.key, direction);
+            if (t) place.mutate({ savingId: r.key, listId: t.listId, beforeId: t.beforeId });
+          }}
+        />
+      );
+    }
     if (r.type === 'add') {
       return <Button title="חיסכון ברשימה" icon="plus" variant="ghost" compact onPress={() => openNew(r.listId)} />;
     }
@@ -81,14 +110,19 @@ export default function Home() {
     void lists.refetch();
     void household.refetch();
   };
+  // The spinner shows only for a pull, not for every background refresh (e.g. after a move).
+  const pull = () => {
+    setPulling(true);
+    void Promise.allSettled([savings.refetch(), lists.refetch(), household.refetch()]).then(() => setPulling(false));
+  };
   const failed = [savings, lists].find((q) => q.isError && !q.data);
   let body;
   if (failed) body = <ErrorState message={toHebrewError(failed.error)} onRetry={refresh} />;
   else if (savings.isPending || lists.isPending) body = <LoadingState />;
-  else if (searching && all.length > 0)
+  else if (searching)
     body = (
       <SearchResults
-        results={inOrder(filterSavings(all, query, type))}
+        results={searchOrder(filterSavings(all, query, type), allLists)}
         listName={(s) => allLists.find((l) => l.id === s.list_id)?.name}
         onOpen={openSaving}
       />
@@ -96,7 +130,7 @@ export default function Home() {
   else
     body = (
       <DraggableRows
-        rows={buildRows(all, allLists, collapsed)}
+        rows={rows}
         canDrag={(r) => r.type === 'saving'}
         renderRow={renderRow}
         snap={(rest, slot) => dropTarget(rest, slot).slot}
@@ -111,12 +145,16 @@ export default function Home() {
           }, 300);
         }}
         refreshControl={
-          <RefreshControl refreshing={savings.isRefetching} onRefresh={refresh} tintColor={colors.primary} />
+          <RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.primary} />
         }
         header={
           <>
             <TotalCard total={total} count={all.length} />
-            {place.error ? <AppText color={colors.negative}>{toHebrewError(place.error)}</AppText> : null}
+            {place.error ? (
+              <Pressable onPress={() => place.reset()} accessibilityRole="button" accessibilityHint="לחיצה מסתירה את ההודעה">
+                <AppText color={colors.negative}>{`${toHebrewError(place.error)} · הסדר לא נשמר`}</AppText>
+              </Pressable>
+            ) : null}
             {all.length === 0 ? (
               <EmptyState
                 title="עדיין אין חסכונות"
@@ -158,11 +196,7 @@ export default function Home() {
           onOpen={() => setSearching(true)}
           onQuery={setQuery}
           onType={setType}
-          onClose={() => {
-            setSearching(false);
-            setQuery('');
-            setType(null);
-          }}
+          onClose={closeSearch}
         />
       ) : null}
       {body}
@@ -178,6 +212,13 @@ export default function Home() {
       ) : null}
       <ListDialog target={dialog} onClose={() => setDialog(null)} />
     </Screen>
+  );
+}
+
+/** Results in the same order as on the home screen: list by list, collapsed ones included. */
+function searchOrder(found: SavingWithBalance[], lists: SavingList[]): SavingWithBalance[] {
+  return buildRows(found, lists, new Set(), { ignoreCollapsed: true }).flatMap((r) =>
+    r.type === 'saving' ? [r.saving] : [],
   );
 }
 

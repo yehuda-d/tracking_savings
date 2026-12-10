@@ -59,7 +59,11 @@ export function SavingForm({
   );
   const [pickerOpen, setPickerOpen] = useState(false);
   const canLinkFund = locationType === 'provident_fund' || locationType === 'study_fund';
-  const [listId, setListId] = useState<string | null>(initial?.list_id ?? initialListId ?? null);
+  const [pickedListId, setListId] = useState<string | null>(initial?.list_id ?? initialListId ?? null);
+  // A list deleted meanwhile (by the partner) simply isn't selected any more. While the lists
+  // are still loading (empty), keep the saving where it is.
+  const listId =
+    pickedListId === null || lists.length === 0 || lists.some((l) => l.id === pickedListId) ? pickedListId : null;
   const [annualPct, setAnnualPct] = useState(initial?.est_annual_pct != null ? String(initial.est_annual_pct) : '');
   const canEstimate = locationType === 'money_market_fund';
   const [errors, setErrors] = useState<Record<string, string>>({});

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type AccessibilityActionEvent, type AccessibilityActionInfo, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius, shadow, space } from '@/theme/tokens';
 
@@ -9,14 +9,17 @@ export interface CardProps {
   onLongPress?: () => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
+  accessibilityActions?: AccessibilityActionInfo[];
+  onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
 }
 
-export function Card({ children, onPress, onLongPress, style, accessibilityLabel }: CardProps) {
+export function Card({ children, onPress, onLongPress, style, ...a11y }: CardProps) {
   if (!onPress && !onLongPress) return <View style={[styles.card, style]}>{children}</View>;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      {...a11y}
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => [styles.card, style, pressed && styles.pressed]}

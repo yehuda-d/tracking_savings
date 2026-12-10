@@ -16,11 +16,30 @@ export interface SavingCardProps {
   /** Shown in search results, where the list titles are gone. */
   listName?: string;
   onPress: () => void;
+  /** Screen readers can't drag: they get "move up" / "move down" actions instead. */
+  onMove?: (direction: 'up' | 'down') => void;
 }
 
-export function SavingCard({ saving, listName, onPress }: SavingCardProps) {
+export function SavingCard({ saving, listName, onPress, onMove }: SavingCardProps) {
   return (
-    <Card onPress={onPress} accessibilityLabel={saving.purpose} style={styles.card}>
+    <Card
+      onPress={onPress}
+      accessibilityLabel={saving.purpose}
+      accessibilityHint={onMove ? 'לחיצה ארוכה וגרירה משנות את הסדר' : undefined}
+      accessibilityActions={
+        onMove
+          ? [
+              { name: 'moveUp', label: 'הזזה למעלה' },
+              { name: 'moveDown', label: 'הזזה למטה' },
+            ]
+          : undefined
+      }
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'moveUp') onMove?.('up');
+        if (e.nativeEvent.actionName === 'moveDown') onMove?.('down');
+      }}
+      style={styles.card}
+    >
       <View style={styles.cardRow}>
         <View style={styles.iconBubble}>
           <MaterialCommunityIcons name={locationIcon(saving.location_type)} size={24} color={colors.primary} />

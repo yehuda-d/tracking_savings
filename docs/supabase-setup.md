@@ -58,6 +58,11 @@ npx supabase db push
 **אפשרות ב': העתק-הדבק**
 ב-**SQL Editor** ← **New query** מדביקים את כל התוכן של `supabase/migrations/0001_init.sql` ולוחצים **Run**.
 
+אחר כך מריצים באותה דרך את שאר הקבצים בתיקייה `supabase/migrations`, אחד אחרי השני לפי המספר (0002, 0003 וכן הלאה).
+
+**אפשרות ג': סקריפט**
+אם בקובץ `.env.local` יש `SUPABASE_ACCESS_TOKEN` (מפתח גישה אישי עם הרשאת Database ‏Read and write), אפשר להריץ קובץ כך: `npm run sql -- supabase/migrations/0005_lists_and_order.sql`.
+
 ## הערה על התוכנית החינמית
 
 אם אף אחד לא נכנס לאפליקציה **7 ימים**, הפרויקט עובר להשהיה. הנתונים לא נמחקים. כדי להחזיר אותו, נכנסים ל-supabase.com ולוחצים **Restore project**.

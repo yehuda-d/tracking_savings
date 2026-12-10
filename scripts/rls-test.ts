@@ -373,6 +373,9 @@ async function main() {
     client.rpc('place_saving', { p_saving_id: saving, p_list_id: list, p_before_id: before });
   const { error: foreignPlaceErr } = await place(A.client, s4, lB?.id, null);
   const { error: outsiderPlaceErr } = await place(B.client, s4, null, null);
+  const { data: bDelete } = await B.client.from('saving_lists').delete().eq('id', l1?.id).select();
+  const { error: bMoveErr } = await B.client.rpc('move_list', { p_list_id: l1?.id, p_up: false });
+  const { data: l1Still } = await A.client.from('saving_lists').select('id').eq('id', l1?.id);
   check(
     '9g. lists are private to the household',
     !l1Err &&
@@ -381,8 +384,11 @@ async function main() {
       (bRename?.length ?? 0) === 0 &&
       errMsg(foreignListErr).includes('savings_list_fk') &&
       errMsg(foreignPlaceErr).includes('LIST_NOT_FOUND') &&
-      errMsg(outsiderPlaceErr).includes('NOT_FOUND'),
-    { l1Err, bLists, plantErr, bRename, foreignListErr, foreignPlaceErr, outsiderPlaceErr },
+      errMsg(outsiderPlaceErr).includes('NOT_FOUND') &&
+      (bDelete?.length ?? 0) === 0 &&
+      errMsg(bMoveErr).includes('LIST_NOT_FOUND') &&
+      l1Still?.length === 1,
+    { l1Err, bLists, plantErr, bRename, foreignListErr, foreignPlaceErr, outsiderPlaceErr, bDelete, bMoveErr, l1Still },
   );
 
   // 9h. Order: placing, moving between lists, two phones at once, moving and deleting lists

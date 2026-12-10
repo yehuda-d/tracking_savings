@@ -95,7 +95,9 @@ export function DraggableRows<T extends { key: string }>({
     const s = scroll.current;
     if (!d || s.height === 0 || Math.abs(d.translation) < SCROLL_AFTER) return;
     const fromTop = d.fingerY - s.top;
-    const step = fromTop < EDGE ? -SCROLL_STEP : fromTop > s.height - EDGE ? SCROLL_STEP : 0;
+    // Only toward the edge the finger is heading to (a card lifted near an edge and moved away must not scroll).
+    const up = d.translation < 0;
+    const step = up && fromTop < EDGE ? -SCROLL_STEP : !up && fromTop > s.height - EDGE ? SCROLL_STEP : 0;
     const y = Math.min(Math.max(s.y + step, 0), Math.max(s.contentHeight - s.height, 0));
     if (step === 0 || y === s.y) return;
     s.y = y;

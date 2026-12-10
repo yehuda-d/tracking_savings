@@ -20,11 +20,12 @@ export function useCollapsedLists(): [ReadonlySet<string>, (id: string) => void]
     };
   }, []);
 
-  const toggle = (id: string) => {
-    const next = new Set(collapsed);
-    if (!next.delete(id)) next.add(id);
-    setCollapsed(next);
-    AsyncStorage.setItem(KEY, JSON.stringify([...next])).catch(() => {});
-  };
+  const toggle = (id: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      AsyncStorage.setItem(KEY, JSON.stringify([...next])).catch(() => {});
+      return next;
+    });
   return [collapsed, toggle];
 }

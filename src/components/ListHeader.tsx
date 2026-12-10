@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { HomeRow } from '@/lib/savingLists';
+import { formatAgorot } from '@/lib/money';
 import { forwardIcon, row } from '@/theme/rtl';
 import { colors, space } from '@/theme/tokens';
 
@@ -22,7 +23,11 @@ export function ListHeader({ header, onToggle, onMenu }: ListHeaderProps) {
       <Pressable
         onPress={onToggle}
         accessibilityRole="button"
-        accessibilityLabel={name}
+        accessibilityLabel={
+          header.count > 0
+            ? `${name}, ${header.count === 1 ? 'חיסכון אחד' : `${header.count} חסכונות`}, ${formatAgorot(header.totalAgorot)}`
+            : name
+        }
         accessibilityState={{ expanded: !header.collapsed }}
         style={styles.title}
       >

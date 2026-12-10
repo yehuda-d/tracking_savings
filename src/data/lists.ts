@@ -96,12 +96,19 @@ export function usePlaceSaving() {
       });
       if (error) throw error;
     },
-    onMutate: async (i) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.savings });
-      queryClient.setQueryData<SavingWithBalance[]>(
-        queryKeys.savings,
-        (old) => old && placeSaving(old, i.savingId, i.listId, i.beforeId),
-      );
+    onMutate: (i) => {
+      // Synchronous, so the dropped card never shows in its old place for a frame.
+      const previous = queryClient.getQueryData<SavingWithBalance[]>(queryKeys.savings);
+      const listIds = queryClient.getQueryData<SavingList[]>(queryKeys.lists)?.map((l) => l.id);
+      void queryClient.cancelQueries({ queryKey: queryKeys.savings });
+      if (previous) {
+        queryClient.setQueryData(queryKeys.savings, placeSaving(previous, i.savingId, i.listId, i.beforeId, listIds));
+      }
+      return { previous };
+    },
+    // Put it back even when the refetch below fails too (no connection).
+    onError: (_e, _i, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(queryKeys.savings, ctx.previous);
     },
     onSettled: (_r, error, i) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.saving(i.savingId) });

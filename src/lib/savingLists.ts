@@ -9,11 +9,11 @@ interface Ordered {
 
 /** Manual order first, then items never placed by creation time. Must match the SQL functions. */
 export function inOrder<T extends Ordered>(items: readonly T[]): T[] {
+  // Real time values, not text: "10:00:00+00" and "10:00:00.5+00" sort differently as strings.
+  const time = (x: Ordered) => Date.parse(x.created_at) || 0;
+  const byId = (a: Ordered, b: Ordered) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   return [...items].sort(
-    (a, b) =>
-      (a.sort_index ?? Infinity) - (b.sort_index ?? Infinity) ||
-      a.created_at.localeCompare(b.created_at) ||
-      a.id.localeCompare(b.id),
+    (a, b) => (a.sort_index ?? Infinity) - (b.sort_index ?? Infinity) || time(a) - time(b) || byId(a, b),
   );
 }
 
@@ -35,6 +35,7 @@ export function buildRows(
   savings: readonly SavingWithBalance[],
   lists: readonly SavingList[],
   collapsedIds: ReadonlySet<string>,
+  { ignoreCollapsed = false }: { ignoreCollapsed?: boolean } = {},
 ): HomeRow[] {
   const known = new Set(lists.map((l) => l.id));
   const groupOf = (s: SavingWithBalance) => (s.list_id && known.has(s.list_id) ? s.list_id : null);
@@ -46,7 +47,7 @@ export function buildRows(
     const rows = members.map((saving): HomeRow => ({ type: 'saving', key: saving.id, saving }));
     if (lists.length === 0) return rows;
     const groupKey = id ?? 'none';
-    const collapsed = collapsedIds.has(groupKey);
+    const collapsed = !ignoreCollapsed && collapsedIds.has(groupKey);
     const header: HomeRow = {
       type: 'header',
       key: `header:${groupKey}`,
@@ -85,14 +86,34 @@ export function dropTarget(rows: readonly HomeRow[], slot: number): DropTarget {
   return { slot: at, listId, beforeId: next?.type === 'saving' ? next.saving.id : null };
 }
 
-/** Local version of the place_saving SQL function, for showing the result immediately. */
+/** Where moving a saving one step up or down would put it, crossing into neighbouring lists; null at either end. */
+export function neighbourTarget(rows: readonly HomeRow[], key: string, direction: 'up' | 'down'): DropTarget | null {
+  const from = rows.findIndex((r) => r.key === key);
+  if (from === -1) return null;
+  const rest = rows.filter((r) => r.key !== key);
+  const here = dropTarget(rest, from);
+  const step = direction === 'up' ? -1 : 1;
+  for (let slot = from + step; slot >= 0 && slot <= rest.length; slot += step) {
+    const t = dropTarget(rest, slot);
+    if (t.listId !== here.listId || t.beforeId !== here.beforeId) return t;
+  }
+  return null;
+}
+
+/**
+ * Local version of the place_saving SQL function, for showing the result immediately.
+ * `knownListIds`: a saving whose list isn't among them (just deleted) counts as unlisted, as on screen.
+ */
 export function placeSaving(
   savings: readonly SavingWithBalance[],
   savingId: string,
   listId: string | null,
   beforeId: string | null,
+  knownListIds?: readonly string[],
 ): SavingWithBalance[] {
-  const order = inOrder(savings.filter((s) => (s.list_id ?? null) === listId && s.id !== savingId)).map((s) => s.id);
+  const known = knownListIds && new Set(knownListIds);
+  const groupOf = (s: SavingWithBalance) => (s.list_id && (!known || known.has(s.list_id)) ? s.list_id : null);
+  const order = inOrder(savings.filter((s) => groupOf(s) === listId && s.id !== savingId)).map((s) => s.id);
   const at = beforeId === null ? -1 : order.indexOf(beforeId);
   order.splice(at === -1 ? order.length : at, 0, savingId);
   const index = new Map(order.map((id, i) => [id, i + 1]));
@@ -102,7 +123,15 @@ export function placeSaving(
   });
 }
 
-const normalize = (text: string) => text.toLowerCase().replace(/["'׳״`]/g, '');
+const FINALS: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
+
+/** Lenient text for search: no quotes or niqqud, final letters as regular ones, hyphens as spaces. */
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[-־–]/g, ' ')
+    .replace(/[\u0591-\u05C7"'׳״`]/g, '')
+    .replace(/[ךםןףץ]/g, (c) => FINALS[c]);
 
 /** Every typed word must appear in the name, type, institution, linked fund (name or number) or note. */
 export function filterSavings(

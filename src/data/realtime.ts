@@ -18,8 +18,17 @@ export function useHouseholdRealtime(householdId: string | undefined) {
 
   useEffect(() => {
     if (!householdId) return;
+    // One change can arrive as many events (a reorder rewrites a whole list): refetch once.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const invalidate = () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.savings });
+      clearTimeout(timer);
+      timer = setTimeout(refetch, 250);
+    };
+    const refetch = () => {
+      // A move still being saved would briefly be undone by the server's older order.
+      if (queryClient.isMutating({ mutationKey: ['place-saving'] }) === 0) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.savings });
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.lists });
       queryClient.invalidateQueries({ queryKey: ['saving'] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
@@ -35,6 +44,7 @@ export function useHouseholdRealtime(householdId: string | undefined) {
       if (status === 'SUBSCRIBED') invalidate();
     });
     return () => {
+      clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, [householdId, queryClient]);
