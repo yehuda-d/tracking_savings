@@ -14,6 +14,7 @@ const MESSAGES: [fragment: string, hebrew: string][] = [
   ['NOT_FOUND', 'הפריט לא נמצא. ייתכן שנמחק'],
   ['GEMELNET_UNAVAILABLE', 'מאגר גמל-נט לא זמין כרגע. נסו שוב מאוחר יותר'],
   ['ALREADY_APPLIED', 'העדכון הזה כבר נרשם (אולי מהטלפון השני)'],
+  ['ESTIMATE_STALE', 'החיסכון התעדכן בינתיים. בדקו את ההצעה שוב'],
   ['LAST_MEMBER', 'אתה החבר האחרון. עזיבה תמחק את משק הבית'],
   ['Invalid login credentials', 'אימייל או סיסמה שגויים'],
   ['User already registered', 'כבר קיים משתמש עם האימייל הזה'],

@@ -48,17 +48,16 @@ export function useCreateSaving() {
       });
       if (error) throw error;
       const id = data as string;
-      if (input.fund_id) {
+      const extras = {
+        ...(input.fund_id
+          ? { fund_id: input.fund_id, fund_name: input.fund_name, fund_synced_through: input.fund_synced_through }
+          : {}),
+        ...(input.est_annual_pct ? { est_annual_pct: input.est_annual_pct, est_from: input.est_from } : {}),
+      };
+      if (Object.keys(extras).length > 0) {
         // Best effort: the saving already exists, so a failure here must not make the user
-        // retry (that would create a duplicate). They can link again from the edit screen.
-        await supabase
-          .from('savings')
-          .update({
-            fund_id: input.fund_id,
-            fund_name: input.fund_name,
-            fund_synced_through: input.fund_synced_through,
-          })
-          .eq('id', id);
+        // retry (that would create a duplicate). They can set it again from the edit screen.
+        await supabase.from('savings').update(extras).eq('id', id);
       }
       return id;
     },
@@ -82,6 +81,8 @@ export function useUpdateSaving() {
           ...(input.fund_id !== undefined
             ? { fund_id: input.fund_id, fund_name: input.fund_name, fund_synced_through: input.fund_synced_through }
             : {}),
+          ...(input.est_annual_pct !== undefined ? { est_annual_pct: input.est_annual_pct } : {}),
+          ...(input.est_from !== undefined ? { est_from: input.est_from } : {}),
         })
         .eq('id', id)
         .select('id');
@@ -129,6 +130,40 @@ export function useApplyFundYield() {
         p_through: i.through,
         p_kind: i.kind,
         p_amount: i.kind ? i.amountAgorot : 0,
+        p_note: i.note,
+      });
+      if (error) throw error;
+    },
+    onSettled: (_r, _e, i) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.saving(i.savingId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.transactions(i.savingId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.savings });
+    },
+  });
+}
+
+export interface ApplyEstimateInput {
+  savingId: string;
+  /** What the suggestion was computed from; the server refuses if either changed. */
+  from: string;
+  balanceAgorot: number;
+  amountAgorot: number;
+  /** Local today, YYYY-MM-DD. */
+  on: string;
+  note: string;
+}
+
+/** Records an estimated gain, unless the saving changed since the suggestion was shown. */
+export function useApplyEstimate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (i: ApplyEstimateInput): Promise<void> => {
+      const { error } = await supabase.rpc('apply_estimate', {
+        p_saving_id: i.savingId,
+        p_from: i.from,
+        p_balance: i.balanceAgorot,
+        p_amount: i.amountAgorot,
+        p_on: i.on,
         p_note: i.note,
       });
       if (error) throw error;

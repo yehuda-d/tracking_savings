@@ -303,6 +303,62 @@ async function main() {
     { applyErr, againApplyErr, outsiderErr, advanceErr, before9e, after9e },
   );
 
+  // 9f. Estimate: applies once even from two phones, rejects stale input and outsiders
+  const { data: s4 } = await A.client.rpc('create_saving', {
+    p_purpose: 'הערכה',
+    p_location_type: 'money_market_fund',
+    p_institution: 'מגדל',
+    p_notes: null,
+    p_opening_agorot: 100000,
+    p_opened_on: utcDatePlus(-60),
+  });
+  const { error: halfErr } = await A.client.from('savings').update({ est_annual_pct: 4 }).eq('id', s4);
+  const { error: rangeErr } = await A.client
+    .from('savings')
+    .update({ est_annual_pct: 21, est_from: utcDatePlus(-40) })
+    .eq('id', s4);
+  const { error: onErr } = await A.client
+    .from('savings')
+    .update({ est_annual_pct: 4.15, est_from: utcDatePlus(-40) })
+    .eq('id', s4);
+  const estimate = (client: SupabaseClient, over: object = {}) =>
+    client.rpc('apply_estimate', {
+      p_saving_id: s4,
+      p_from: utcDatePlus(-40),
+      p_balance: 100000,
+      p_amount: 400,
+      p_on: utcDatePlus(0),
+      p_note: 'הערכה',
+      ...over,
+    });
+  const { error: estOutsider } = await estimate(B.client);
+  const { error: estBalance } = await estimate(A.client, { p_balance: 99999 });
+  const { error: estFrom } = await estimate(A.client, { p_from: utcDatePlus(-41) });
+  const { error: estNegative } = await estimate(A.client, { p_amount: -400 });
+  const both = await Promise.all([estimate(A.client), estimate(C.client)]);
+  const bothErrors = both.map((r) => errMsg(r.error)).filter(Boolean);
+  const { data: after9f } = await A.client
+    .from('savings_with_balance')
+    .select('balance_agorot, est_annual_pct, est_from')
+    .eq('id', s4)
+    .single();
+  check(
+    '9f. estimate applies once from two phones; stale input, outsiders and bad values rejected',
+    !!halfErr &&
+      !!rangeErr &&
+      !onErr &&
+      errMsg(estOutsider).includes('NOT_FOUND') &&
+      errMsg(estBalance).includes('ESTIMATE_STALE') &&
+      errMsg(estFrom).includes('ESTIMATE_STALE') &&
+      errMsg(estNegative).includes('INVALID_AMOUNT') &&
+      bothErrors.length === 1 &&
+      bothErrors[0].includes('ESTIMATE_STALE') &&
+      after9f?.balance_agorot === 100400 &&
+      after9f?.est_annual_pct === 4.15 &&
+      after9f?.est_from === utcDatePlus(-40),
+    { halfErr, rangeErr, onErr, estOutsider, estBalance, estFrom, estNegative, bothErrors, after9f },
+  );
+
   // 10. Non-owner cannot manage
   const { error: regenErr } = await C.client.rpc('regenerate_invite_code');
   const { error: rmErr } = await C.client.rpc('remove_member', { p_user_id: A.id });

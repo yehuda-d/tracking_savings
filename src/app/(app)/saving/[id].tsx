@@ -9,6 +9,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Screen } from '@/components/Screen';
+import { EstimateCard } from '@/components/EstimateCard';
 import { FundYieldCard } from '@/components/FundYieldCard';
 import { GoalDetails } from '@/components/GoalProgress';
 import { EmptyState, ErrorState, LoadingState } from '@/components/States';
@@ -140,6 +141,7 @@ export default function SavingDetail() {
       </Card>
 
       <FundYieldCard saving={s} />
+      <EstimateCard saving={s} transactions={transactions.data} onEnterExact={() => setSheet('revalue')} />
 
       {s.goal_agorot ? (
         <Card>

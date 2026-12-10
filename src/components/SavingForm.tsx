@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { LOCATION_TYPES, locationIcon, locationLabel } from '@/lib/locationTypes';
+import { todayLocalISO } from '@/lib/dates';
+import { estimateFieldsToSave, parseAnnualPct } from '@/lib/estimate';
 import { fundFieldsToSave } from '@/lib/fundYield';
 import { agorotToInput } from '@/lib/money';
 import type { LocationType, SavingInput, SavingWithBalance } from '@/lib/types';
@@ -42,6 +44,8 @@ export function SavingForm({ mode, initial, submitting, serverError, onSubmit }:
   );
   const [pickerOpen, setPickerOpen] = useState(false);
   const canLinkFund = locationType === 'provident_fund' || locationType === 'study_fund';
+  const [annualPct, setAnnualPct] = useState(initial?.est_annual_pct != null ? String(initial.est_annual_pct) : '');
+  const canEstimate = locationType === 'money_market_fund';
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   function submit() {
@@ -54,13 +58,18 @@ export function SavingForm({ mode, initial, submitting, serverError, onSubmit }:
       goalDateInput: hasGoal ? goalDate : '',
       ...(mode === 'create' ? { openingInput: opening } : {}),
     });
-    if (!result.ok) {
-      setErrors(result.errors);
+    const rate = parseAnnualPct(canEstimate ? annualPct : '');
+    if (!result.ok || !rate.ok) {
+      setErrors({ ...(result.ok ? {} : result.errors), ...(rate.ok ? {} : { annualPct: rate.error }) });
       return;
     }
     setErrors({});
     // Official returns exist only for provident/study funds; other types are unlinked.
-    onSubmit({ ...result.value, ...fundFieldsToSave(initial?.fund_id ?? null, fund, canLinkFund) });
+    onSubmit({
+      ...result.value,
+      ...fundFieldsToSave(initial?.fund_id ?? null, fund, canLinkFund),
+      ...estimateFieldsToSave(initial?.est_annual_pct ?? null, rate.pct, canEstimate, todayLocalISO()),
+    });
   }
 
   return (
@@ -160,6 +169,25 @@ export function SavingForm({ mode, initial, submitting, serverError, onSubmit }:
           setPickerOpen(false);
         }}
       />
+
+      {canEstimate ? (
+        <View style={styles.goalBox}>
+          <AppText weight="bold">הערכת שווי אוטומטית (לא חובה)</AppText>
+          <AppText size="sm" color={colors.textMuted}>
+            מזינים כמה הקרן מרוויחה בערך בשנה, ופעם בחודש האפליקציה תציע שווי מעודכן לאישור. החישוב מתחיל מהיום שבו
+            מפעילים את ההערכה, אז כדאי לוודא שהסכום בחיסכון מעודכן.
+          </AppText>
+          <TextField
+            label="תשואה שנתית משוערת (%)"
+            value={annualPct}
+            onChangeText={setAnnualPct}
+            keyboardType="decimal-pad"
+            placeholder="ריק = בלי הערכה"
+            maxLength={6}
+            error={errors.annualPct}
+          />
+        </View>
+      ) : null}
 
       {hasGoal ? (
         <View style={styles.goalBox}>

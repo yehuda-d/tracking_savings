@@ -33,6 +33,10 @@ export interface SavingInput {
   fund_name?: string | null;
   /** Last official month (YYYYMM) already applied to this saving. */
   fund_synced_through?: number | null;
+  /** Estimated yearly growth in percent (money market funds only). Omitted = leave unchanged. */
+  est_annual_pct?: number | null;
+  /** The day the estimate was turned on (YYYY-MM-DD); set and cleared together with the rate. */
+  est_from?: string | null;
 }
 
 export interface SavingWithBalance extends SavingInput {
