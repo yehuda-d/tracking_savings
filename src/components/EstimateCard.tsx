@@ -1,8 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { StyleSheet, View } from 'react-native';
 
-import { useApplyEstimate } from '@/data/savings';
-import { formatDateHe, todayLocalISO } from '@/lib/dates';
+import { useApplyEstimate, useConfirmBalance } from '@/data/savings';
+import { useToday } from '@/hooks/useToday';
+import { formatDateHe } from '@/lib/dates';
 import { toHebrewError } from '@/lib/errors';
 import { estimateStatus } from '@/lib/estimate';
 import { formatAgorot, formatSignedAgorot } from '@/lib/money';
@@ -26,11 +27,12 @@ export interface EstimateCardProps {
 /** For a money market fund with a yearly rate: offers to record the estimated growth about once a month. */
 export function EstimateCard({ saving, transactions, onEnterExact }: EstimateCardProps) {
   const apply = useApplyEstimate();
+  const confirm = useConfirmBalance();
+  const today = useToday();
   const pct = saving.est_annual_pct ?? null;
   const from = saving.est_from ?? null;
   if (saving.location_type !== 'money_market_fund' || pct === null || from === null || !transactions) return null;
 
-  const today = todayLocalISO();
   const s = estimateStatus({ pct, from, transactions, today });
 
   if (s.state !== 'due') {
@@ -46,6 +48,8 @@ export function EstimateCard({ saving, transactions, onEnterExact }: EstimateCar
   // The saving and its history load separately; wait until both show the same state.
   if (s.balanceAgorot !== saving.balance_agorot) return null;
 
+  const busy = apply.isPending || confirm.isPending;
+  const error = apply.error ?? confirm.error;
   return (
     <Card style={styles.card}>
       <View style={styles.titleRow}>
@@ -55,7 +59,7 @@ export function EstimateCard({ saving, transactions, onEnterExact }: EstimateCar
         </AppText>
       </View>
       <AppText>
-        {`שווי משוער היום: ${ltr(formatAgorot(s.newValueAgorot))} · `}
+        {`שווי משוער היום: ${ltr(formatAgorot(s.newValueAgorot))}\u200F · \u200F`}
         <AppText weight="bold" color={colors.positive}>
           {ltr(formatSignedAgorot(s.deltaAgorot, 'gain'))}
         </AppText>
@@ -63,12 +67,13 @@ export function EstimateCard({ saving, transactions, onEnterExact }: EstimateCar
       <AppText size="xs" color={colors.textMuted}>
         {`לפי ${pct}% בשנה, מאז ${formatDateHe(s.anchor)}. זו הערכה, והסכום בבנק יכול להיות קצת שונה.`}
       </AppText>
-      {apply.error ? <AppText color={colors.negative}>{toHebrewError(apply.error)}</AppText> : null}
+      {error ? <AppText color={colors.negative}>{toHebrewError(error)}</AppText> : null}
       <View style={styles.buttons}>
         <View style={styles.flex}>
           <Button
             title="אישור ההערכה"
             loading={apply.isPending}
+            disabled={confirm.isPending}
             onPress={() =>
               apply.mutate({
                 savingId: saving.id,
@@ -82,9 +87,16 @@ export function EstimateCard({ saving, transactions, onEnterExact }: EstimateCar
           />
         </View>
         <View style={styles.flex}>
-          <Button title="הזנת סכום מדויק" variant="ghost" disabled={apply.isPending} onPress={onEnterExact} />
+          <Button title="הזנת סכום מדויק" variant="ghost" disabled={busy} onPress={onEnterExact} />
         </View>
       </View>
+      <Button
+        title="היתרה כבר מעודכנת"
+        variant="ghost"
+        compact
+        disabled={busy}
+        onPress={() => confirm.mutate({ savingId: saving.id, on: today })}
+      />
     </Card>
   );
 }

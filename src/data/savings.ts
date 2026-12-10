@@ -175,3 +175,25 @@ export function useApplyEstimate() {
     },
   });
 }
+
+/** "The balance is already right": the estimate starts counting again from today; nothing is recorded. */
+export function useConfirmBalance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ savingId, on }: { savingId: string; on: string }): Promise<void> => {
+      // Only while the estimate is on: the partner may have just turned it off.
+      const { data, error } = await supabase
+        .from('savings')
+        .update({ est_from: on })
+        .eq('id', savingId)
+        .not('est_annual_pct', 'is', null)
+        .select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('ESTIMATE_STALE');
+    },
+    onSettled: (_r, _e, { savingId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.saving(savingId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.savings });
+    },
+  });
+}

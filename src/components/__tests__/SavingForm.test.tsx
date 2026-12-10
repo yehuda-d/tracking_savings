@@ -36,6 +36,22 @@ describe('SavingForm estimate', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ est_annual_pct: 4.1, est_from: todayLocalISO() });
   });
 
+  it("an unrelated edit leaves the partner's change alone", async () => {
+    const onSubmit = jest.fn();
+    const form = (over: object) => (
+      <SavingForm mode="edit" initial={{ ...initial, ...over } as never} submitting={false} onSubmit={onSubmit} />
+    );
+    const view = await render(form({}));
+    await view.rerender(form({ est_annual_pct: 4, est_from: '2026-12-01', fund_id: 880 }));
+    await fireEvent.changeText(screen.getByLabelText('הערה (לא חובה)'), 'חדש');
+    await save();
+    const sent = onSubmit.mock.calls[0][0];
+    expect(sent.notes).toBe('חדש');
+    expect(sent).not.toHaveProperty('est_annual_pct');
+    expect(sent).not.toHaveProperty('est_from');
+    expect(sent).not.toHaveProperty('fund_id');
+  });
+
   it('does not submit an invalid rate', async () => {
     const onSubmit = await renderForm();
     await fireEvent.changeText(screen.getByLabelText(FIELD), '400');

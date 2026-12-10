@@ -91,6 +91,16 @@ function SheetForm({ savingId, kind, balanceAgorot, transactions, initialDate, o
     if (add.isPending) return;
     let tx: { kind: 'deposit' | 'withdrawal' | 'gain' | 'loss'; amountAgorot: number; occurredOn: string };
     if (kind === 'revalue') {
+      // The later update already covers this period, so adding one before it would count growth twice.
+      const laterOn = (transactions ?? []).find(
+        (t) => (t.kind === 'gain' || t.kind === 'loss') && t.occurred_on > occurredOn,
+      )?.occurred_on;
+      if (laterOn) {
+        setErrors({
+          occurredOn: `כבר יש עדכון שווי מאוחר יותר (${formatDateHe(laterOn)}). אפשר להזין את השווי של היום, או למחוק קודם את העדכון המאוחר`,
+        });
+        return;
+      }
       const r = validateRevaluationForm({ valueInput: amount, occurredOn, balanceAgorot: baseAgorot, today });
       if (!r.ok) {
         const { value, ...rest } = r.errors;

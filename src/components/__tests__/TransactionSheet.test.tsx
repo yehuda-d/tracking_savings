@@ -108,4 +108,26 @@ describe('TransactionSheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'עדכון' }));
     expect(mockMutate.mock.calls[0][0]).toMatchObject({ kind: 'gain', amountAgorot: 50000, occurredOn: '2026-09-30' });
   });
+
+  it('refuses a revaluation dated before a later one (it would count the same growth twice)', async () => {
+    const txs = [
+      { kind: 'opening', amount_agorot: 10000000, occurred_on: '2026-11-01' },
+      { kind: 'gain', amount_agorot: 36601, occurred_on: '2026-12-05' },
+    ];
+    await render(
+      <TransactionSheet
+        visible
+        savingId="s1"
+        kind="revalue"
+        balanceAgorot={10036601}
+        transactions={txs as never}
+        initialDate="2026-11-30"
+        onClose={jest.fn()}
+      />,
+    );
+    await fireEvent.changeText(screen.getByLabelText('כמה שווה היום? (₪)'), '100,312.10');
+    await fireEvent.press(screen.getByRole('button', { name: 'עדכון' }));
+    expect(screen.getByText(/כבר יש עדכון שווי מאוחר יותר/)).toBeTruthy();
+    expect(mockMutate).not.toHaveBeenCalled();
+  });
 });

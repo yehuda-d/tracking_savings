@@ -28,7 +28,10 @@ export interface SavingFormProps {
   onSubmit: (value: SavingFormValue) => void;
 }
 
-export function SavingForm({ mode, initial, submitting, serverError, onSubmit }: SavingFormProps) {
+export function SavingForm({ mode, initial: latest, submitting, serverError, onSubmit }: SavingFormProps) {
+  // The saving as it was when the form opened. `latest` follows the server, so comparing the
+  // fields to it would mistake the partner's change for ours and undo it.
+  const [initial] = useState(latest);
   const [purpose, setPurpose] = useState(initial?.purpose ?? '');
   const [locationType, setLocationType] = useState<LocationType | null>(initial?.location_type ?? null);
   const [institution, setInstitution] = useState(initial?.institution ?? '');
@@ -68,7 +71,14 @@ export function SavingForm({ mode, initial, submitting, serverError, onSubmit }:
     onSubmit({
       ...result.value,
       ...fundFieldsToSave(initial?.fund_id ?? null, fund, canLinkFund),
-      ...estimateFieldsToSave(initial?.est_annual_pct ?? null, rate.pct, canEstimate, todayLocalISO()),
+      ...estimateFieldsToSave(
+        initial?.est_annual_pct != null && initial.est_from
+          ? { pct: initial.est_annual_pct, from: initial.est_from }
+          : null,
+        rate.pct,
+        canEstimate,
+        todayLocalISO(),
+      ),
     });
   }
 

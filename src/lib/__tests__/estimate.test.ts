@@ -91,6 +91,30 @@ describe('estimateStatus', () => {
     ).toEqual({ state: 'idle' });
   });
 
+  it('growth from before the fund was emptied does not come back with a new deposit', () => {
+    const transactions = [
+      opening,
+      tx('withdrawal', 10_000_000, '2026-06-01'),
+      tx('deposit', 100_000, '2026-12-01'),
+    ];
+    // 100,000 * (1.04^(31/365) - 1) = 333.7
+    expect(estimateStatus({ pct: 4, from: '2026-01-01', transactions, today: '2027-01-01' })).toMatchObject({
+      balanceAgorot: 100_000,
+      deltaAgorot: 334,
+    });
+  });
+
+  it('moving everything out and back in on the same day keeps the growth', () => {
+    const transactions = [
+      opening,
+      tx('withdrawal', 10_000_000, '2026-01-31'),
+      tx('deposit', 10_000_000, '2026-01-31'),
+    ];
+    expect(estimateStatus({ pct: 4, from: '2026-01-01', transactions, today: '2026-01-31' })).toMatchObject({
+      deltaAgorot: 32_288,
+    });
+  });
+
   it('counts calendar days correctly across the daylight-saving change', () => {
     expect(
       estimateStatus({ pct: 4, from: '2026-03-10', transactions: [opening], today: '2026-03-20' }),
@@ -100,8 +124,9 @@ describe('estimateStatus', () => {
 
 describe('estimateFieldsToSave', () => {
   const today = '2026-12-10';
+  const on = { pct: 4, from: '2026-11-01' };
   it('sends nothing when unchanged', () => {
-    expect(estimateFieldsToSave(4, 4, true, today)).toEqual({});
+    expect(estimateFieldsToSave(on, 4, true, today)).toEqual({});
     expect(estimateFieldsToSave(null, null, true, today)).toEqual({});
     expect(estimateFieldsToSave(null, 4, false, today)).toEqual({});
   });
@@ -109,11 +134,12 @@ describe('estimateFieldsToSave', () => {
     expect(estimateFieldsToSave(null, 4, true, today)).toEqual({ est_annual_pct: 4, est_from: today });
   });
   it('keeps the start date when only the rate changes', () => {
-    expect(estimateFieldsToSave(4, 3.5, true, today)).toEqual({ est_annual_pct: 3.5 });
+    // Both columns are sent, so the pair is valid even if the partner turned it off meanwhile.
+    expect(estimateFieldsToSave(on, 3.5, true, today)).toEqual({ est_annual_pct: 3.5, est_from: '2026-11-01' });
   });
   it('turns off when cleared or when the type changes', () => {
     const off = { est_annual_pct: null, est_from: null };
-    expect(estimateFieldsToSave(4, null, true, today)).toEqual(off);
-    expect(estimateFieldsToSave(4, 4, false, today)).toEqual(off);
+    expect(estimateFieldsToSave(on, null, true, today)).toEqual(off);
+    expect(estimateFieldsToSave(on, 4, false, today)).toEqual(off);
   });
 });

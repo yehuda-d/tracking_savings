@@ -69,13 +69,17 @@ export function estimateStatus({
 
   const grow = (value: number, days: number) => value * Math.pow(1 + pct / 100, Math.max(days, 0) / 365);
   let value = balanceAsOf(transactions, anchor);
+  let recorded = value;
   let at = anchor;
   const later = transactions
     .filter((t) => t.occurred_on > anchor)
     .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
   for (const t of later) {
     const on = t.occurred_on < today ? t.occurred_on : today;
+    // Emptied on an earlier day: whatever it earned left with the money.
+    if (recorded === 0 && on > at) value = 0;
     value = grow(value, daysBetween(at, on)) + signed(t);
+    recorded += signed(t);
     at = on;
   }
   const newValueAgorot = Math.round(grow(value, daysBetween(at, today)));
@@ -84,16 +88,19 @@ export function estimateStatus({
   return { state: 'due', anchor, balanceAgorot, newValueAgorot, deltaAgorot };
 }
 
-/** Which estimate columns a saving form should write; only a real change is sent. */
+/**
+ * Which estimate columns a saving form should write; only a real change is sent.
+ * `initial` is the estimate as it was when the form opened.
+ */
 export function estimateFieldsToSave(
-  initialPct: number | null,
+  initial: { pct: number; from: string } | null,
   pct: number | null,
   typeSupportsEstimate: boolean,
   today: string,
 ): { est_annual_pct?: number | null; est_from?: string | null } {
   const target = typeSupportsEstimate ? pct : null;
-  if (target === initialPct) return {};
+  if (target === (initial?.pct ?? null)) return {};
   if (target === null) return { est_annual_pct: null, est_from: null };
   // Turning it on assumes the current balance is right as of today.
-  return initialPct === null ? { est_annual_pct: target, est_from: today } : { est_annual_pct: target };
+  return { est_annual_pct: target, est_from: initial?.from ?? today };
 }

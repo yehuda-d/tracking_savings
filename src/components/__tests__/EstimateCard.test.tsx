@@ -6,8 +6,10 @@ import { addDaysISO } from '@/lib/estimate';
 import { EstimateCard } from '../EstimateCard';
 
 const mockMutate = jest.fn();
+const mockConfirm = jest.fn();
 jest.mock('@/data/savings', () => ({
   useApplyEstimate: () => ({ mutate: mockMutate, isPending: false, error: null }),
+  useConfirmBalance: () => ({ mutate: mockConfirm, isPending: false, error: null }),
 }));
 
 const today = todayLocalISO();
@@ -45,6 +47,13 @@ describe('EstimateCard', () => {
     await render(<EstimateCard saving={saving({})} transactions={transactions} onEnterExact={onEnterExact} />);
     await fireEvent.press(screen.getByRole('button', { name: 'הזנת סכום מדויק' }));
     expect(onEnterExact).toHaveBeenCalled();
+    expect(mockMutate).not.toHaveBeenCalled();
+  });
+
+  it('can mark the current balance as already right, recording nothing', async () => {
+    await render(<EstimateCard saving={saving({})} transactions={transactions} onEnterExact={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'היתרה כבר מעודכנת' }));
+    expect(mockConfirm).toHaveBeenCalledWith({ savingId: 's1', on: today });
     expect(mockMutate).not.toHaveBeenCalled();
   });
 

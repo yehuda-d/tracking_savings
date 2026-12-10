@@ -76,7 +76,7 @@ export function FundYieldCard({ saving }: { saving: SavingWithBalance }) {
       {s.kind ? (
         <AppText color={colors.textMuted}>
           {`שווי מעודכן: ${ltr(formatAgorot(s.newValueAgorot))}`}
-          {` · ${ltr(formatSignedAgorot(Math.abs(s.deltaAgorot), s.kind))}`}
+          {`\u200F · \u200F${ltr(formatSignedAgorot(Math.abs(s.deltaAgorot), s.kind))}`}
         </AppText>
       ) : (
         <AppText color={colors.textMuted}>השווי לא משתנה בעקבות זה.</AppText>
