@@ -53,7 +53,8 @@ export function useDeleteList() {
       const { error } = await supabase.from('saving_lists').delete().eq('id', id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_void, id) => {
+      queryClient.setQueryData<SavingList[]>(queryKeys.lists, (old) => old?.filter((l) => l.id !== id));
       queryClient.invalidateQueries({ queryKey: queryKeys.lists });
       queryClient.invalidateQueries({ queryKey: queryKeys.savings });
       queryClient.invalidateQueries({ queryKey: ['saving'] });

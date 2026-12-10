@@ -16,6 +16,8 @@ const ROW_GAP = space(3);
 /** Dragging this close to the top or bottom edge scrolls. */
 const EDGE = 90;
 const SCROLL_STEP = 9;
+/** Edge scrolling starts only after the finger moved this much, not as soon as a card near an edge is lifted. */
+const SCROLL_AFTER = 24;
 
 export interface DraggableRowsProps<T extends { key: string }> {
   rows: T[];
@@ -91,7 +93,7 @@ export function DraggableRows<T extends { key: string }>({
   function autoScroll() {
     const d = live.current;
     const s = scroll.current;
-    if (!d || s.height === 0) return;
+    if (!d || s.height === 0 || Math.abs(d.translation) < SCROLL_AFTER) return;
     const fromTop = d.fingerY - s.top;
     const step = fromTop < EDGE ? -SCROLL_STEP : fromTop > s.height - EDGE ? SCROLL_STEP : 0;
     const y = Math.min(Math.max(s.y + step, 0), Math.max(s.contentHeight - s.height, 0));
@@ -236,7 +238,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: space(28), gap: ROW_GAP, flexGrow: 1 },
   rows: { gap: ROW_GAP },
   heldRow: { zIndex: 10, elevation: 10 },
-  held: { ...shadow, shadowOpacity: 0.25, opacity: 0.95 },
+  held: { ...shadow, shadowOpacity: 0.25 },
   line: { position: 'absolute', left: 0, right: 0, height: 4, borderRadius: 2, backgroundColor: colors.primary },
   lineTop: { top: -ROW_GAP / 2 - 2 },
   lineBottom: { bottom: -ROW_GAP / 2 - 2 },

@@ -52,7 +52,8 @@
     "lint": "expo lint",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "test:rls": "tsx --env-file=.env --env-file=.env.local scripts/rls-test.ts"
+    "test:rls": "tsx --env-file=.env --env-file=.env.local scripts/rls-test.ts",
+    "sql": "tsx --env-file=.env --env-file=.env.local scripts/sql.ts"
   },
   "private": true,
   "jest": {
