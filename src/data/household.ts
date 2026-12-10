@@ -127,6 +127,7 @@ export function useLeaveHousehold() {
     },
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: queryKeys.savings });
+      queryClient.removeQueries({ queryKey: queryKeys.lists });
       queryClient.removeQueries({ queryKey: queryKeys.members });
       queryClient.setQueryData(queryKeys.household, null);
     },

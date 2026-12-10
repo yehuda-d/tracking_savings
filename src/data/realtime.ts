@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 
 import { queryKeys } from './queryKeys';
 
-const TABLES = ['savings', 'transactions', 'household_members', 'households'] as const;
+const TABLES = ['savings', 'saving_lists', 'transactions', 'household_members', 'households'] as const;
 
 /**
  * One channel per household. Any change the user is allowed to see (RLS applies)
@@ -20,6 +20,7 @@ export function useHouseholdRealtime(householdId: string | undefined) {
     if (!householdId) return;
     const invalidate = () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.savings });
+      queryClient.invalidateQueries({ queryKey: queryKeys.lists });
       queryClient.invalidateQueries({ queryKey: ['saving'] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.members });

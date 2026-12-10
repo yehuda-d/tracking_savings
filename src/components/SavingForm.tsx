@@ -6,7 +6,8 @@ import { todayLocalISO } from '@/lib/dates';
 import { estimateFieldsToSave, parseAnnualPct } from '@/lib/estimate';
 import { fundFieldsToSave } from '@/lib/fundYield';
 import { agorotToInput } from '@/lib/money';
-import type { LocationType, SavingInput, SavingWithBalance } from '@/lib/types';
+import { inOrder } from '@/lib/savingLists';
+import type { LocationType, SavingInput, SavingList, SavingWithBalance } from '@/lib/types';
 import { validateSavingForm } from '@/lib/validation';
 import { row } from '@/theme/rtl';
 import { colors, radius, space } from '@/theme/tokens';
@@ -23,12 +24,23 @@ export type SavingFormValue = SavingInput & { openingAgorot?: number };
 export interface SavingFormProps {
   mode: 'create' | 'edit';
   initial?: SavingWithBalance;
+  lists?: SavingList[];
+  /** Preselected list for a new saving. */
+  initialListId?: string;
   submitting: boolean;
   serverError?: string | null;
   onSubmit: (value: SavingFormValue) => void;
 }
 
-export function SavingForm({ mode, initial: latest, submitting, serverError, onSubmit }: SavingFormProps) {
+export function SavingForm({
+  mode,
+  initial: latest,
+  lists = [],
+  initialListId,
+  submitting,
+  serverError,
+  onSubmit,
+}: SavingFormProps) {
   // The saving as it was when the form opened. `latest` follows the server, so comparing the
   // fields to it would mistake the partner's change for ours and undo it.
   const [initial] = useState(latest);
@@ -47,6 +59,7 @@ export function SavingForm({ mode, initial: latest, submitting, serverError, onS
   );
   const [pickerOpen, setPickerOpen] = useState(false);
   const canLinkFund = locationType === 'provident_fund' || locationType === 'study_fund';
+  const [listId, setListId] = useState<string | null>(initial?.list_id ?? initialListId ?? null);
   const [annualPct, setAnnualPct] = useState(initial?.est_annual_pct != null ? String(initial.est_annual_pct) : '');
   const canEstimate = locationType === 'money_market_fund';
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -70,6 +83,7 @@ export function SavingForm({ mode, initial: latest, submitting, serverError, onS
     // Official returns exist only for provident/study funds; other types are unlinked.
     onSubmit({
       ...result.value,
+      ...(listId === (initial?.list_id ?? null) ? {} : { list_id: listId }),
       ...fundFieldsToSave(initial?.fund_id ?? null, fund, canLinkFund),
       ...estimateFieldsToSave(
         initial?.est_annual_pct != null && initial.est_from
@@ -123,6 +137,20 @@ export function SavingForm({ mode, initial: latest, submitting, serverError, onS
         maxLength={80}
         error={errors.institution}
       />
+
+      {lists.length > 0 ? (
+        <View style={styles.group}>
+          <AppText size="sm" weight="medium" color={colors.textMuted}>
+            באיזו רשימה?
+          </AppText>
+          <View style={styles.chips} accessibilityRole="radiogroup">
+            <Chip label="בלי רשימה" selected={listId === null} onPress={() => setListId(null)} />
+            {inOrder(lists).map((l) => (
+              <Chip key={l.id} label={l.name} selected={listId === l.id} onPress={() => setListId(l.id)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       {mode === 'create' ? (
         <TextField

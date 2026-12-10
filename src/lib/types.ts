@@ -37,6 +37,17 @@ export interface SavingInput {
   est_annual_pct?: number | null;
   /** The day the estimate was turned on (YYYY-MM-DD); set and cleared together with the rate. */
   est_from?: string | null;
+  /** The list it belongs to; null = none. Omitted = leave unchanged. */
+  list_id?: string | null;
+}
+
+export interface SavingList {
+  id: string;
+  household_id: string;
+  name: string;
+  /** Manual order; null = never moved, shown last. */
+  sort_index: number | null;
+  created_at: string;
 }
 
 export interface SavingWithBalance extends SavingInput {
@@ -45,6 +56,8 @@ export interface SavingWithBalance extends SavingInput {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Manual order within its list; null = never moved, shown last. */
+  sort_index?: number | null;
   balance_agorot: number;
   /** Sum of revaluation gains minus losses. */
   gains_agorot: number;

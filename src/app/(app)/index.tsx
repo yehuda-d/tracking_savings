@@ -1,30 +1,52 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AmountText } from '@/components/AmountText';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
-import { Card } from '@/components/Card';
+import { DraggableRows } from '@/components/DraggableRows';
+import { ListDialog, type ListDialogTarget } from '@/components/ListDialog';
+import { ListHeader } from '@/components/ListHeader';
+import { SavingCard } from '@/components/SavingCard';
 import { Screen } from '@/components/Screen';
-import { GoalLine } from '@/components/GoalProgress';
+import { SearchBar } from '@/components/SearchBar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/States';
 import { useMyHousehold } from '@/data/household';
+import { useLists, usePlaceSaving } from '@/data/lists';
 import { useSavings } from '@/data/savings';
+import { useCollapsedLists } from '@/hooks/useCollapsedLists';
 import { toHebrewError } from '@/lib/errors';
-import { locationIcon, locationLabel } from '@/lib/locationTypes';
-import type { SavingWithBalance } from '@/lib/types';
-import { physicalLeft, row } from '@/theme/rtl';
+import { LOCATION_TYPES } from '@/lib/locationTypes';
+import { buildRows, dropTarget, filterSavings, inOrder, type HomeRow } from '@/lib/savingLists';
+import type { LocationType, SavingWithBalance } from '@/lib/types';
+import { physicalLeft } from '@/theme/rtl';
 import { colors, radius, shadow, space } from '@/theme/tokens';
 
 export default function Home() {
   const router = useRouter();
   const household = useMyHousehold();
   const savings = useSavings();
+  const lists = useLists();
+  const place = usePlaceSaving();
+  const [collapsed, toggleCollapsed] = useCollapsedLists();
+  const [dialog, setDialog] = useState<ListDialogTarget | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [type, setType] = useState<LocationType | null>(null);
+  const justDragged = useRef(false);
 
-  const list = savings.data ?? [];
-  const total = list.reduce((sum, s) => sum + s.balance_agorot, 0);
-  const openNew = () => router.push('/saving/new');
+  const all = savings.data ?? [];
+  const allLists = inOrder(lists.data ?? []);
+  const total = all.reduce((sum, s) => sum + s.balance_agorot, 0);
+  const openNew = (listId?: string) =>
+    router.push(listId ? { pathname: '/saving/new', params: { listId } } : '/saving/new');
+  const openSaving = (id: string) => {
+    // On the web, releasing a dragged card also counts as a click on it.
+    if (justDragged.current) return;
+    router.push({ pathname: '/saving/[id]', params: { id } });
+  };
 
   const settingsButton = (
     <Pressable
@@ -38,49 +60,115 @@ export default function Home() {
     </Pressable>
   );
 
+  const renderRow = (r: HomeRow) => {
+    if (r.type === 'saving') return <SavingCard saving={r.saving} onPress={() => openSaving(r.saving.id)} />;
+    if (r.type === 'add') {
+      return <Button title="חיסכון ברשימה" icon="plus" variant="ghost" compact onPress={() => openNew(r.listId)} />;
+    }
+    const { list } = r;
+    const at = allLists.findIndex((l) => l.id === list?.id);
+    return (
+      <ListHeader
+        header={r}
+        onToggle={() => toggleCollapsed(list?.id ?? 'none')}
+        onMenu={list ? () => setDialog({ list, isFirst: at === 0, isLast: at === allLists.length - 1 }) : undefined}
+      />
+    );
+  };
+
+  const refresh = () => {
+    void savings.refetch();
+    void lists.refetch();
+    void household.refetch();
+  };
+  const failed = [savings, lists].find((q) => q.isError && !q.data);
   let body;
-  if (savings.isPending) body = <LoadingState />;
-  else if (savings.isError && !savings.data)
-    body = <ErrorState message={toHebrewError(savings.error)} onRetry={() => savings.refetch()} />;
+  if (failed) body = <ErrorState message={toHebrewError(failed.error)} onRetry={refresh} />;
+  else if (savings.isPending || lists.isPending) body = <LoadingState />;
+  else if (searching && all.length > 0)
+    body = (
+      <SearchResults
+        results={inOrder(filterSavings(all, query, type))}
+        listName={(s) => allLists.find((l) => l.id === s.list_id)?.name}
+        onOpen={openSaving}
+      />
+    );
   else
     body = (
-      <FlatList
-        data={list}
-        keyExtractor={(s) => s.id}
-        contentContainerStyle={styles.list}
+      <DraggableRows
+        rows={buildRows(all, allLists, collapsed)}
+        canDrag={(r) => r.type === 'saving'}
+        renderRow={renderRow}
+        snap={(rest, slot) => dropTarget(rest, slot).slot}
+        onDrop={(r, rest, slot) => {
+          const { listId, beforeId } = dropTarget(rest, slot);
+          place.mutate({ savingId: r.key, listId, beforeId });
+        }}
+        onDragEnd={() => {
+          justDragged.current = true;
+          setTimeout(() => {
+            justDragged.current = false;
+          }, 300);
+        }}
         refreshControl={
-          <RefreshControl
-            refreshing={savings.isRefetching}
-            onRefresh={() => {
-              void savings.refetch();
-              void household.refetch();
-            }}
-            tintColor={colors.primary}
-          />
+          <RefreshControl refreshing={savings.isRefetching} onRefresh={refresh} tintColor={colors.primary} />
         }
-        ListHeaderComponent={<TotalCard total={total} count={list.length} />}
-        ListEmptyComponent={
-          <EmptyState
-            title="עדיין אין חסכונות"
-            subtitle="מוסיפים חיסכון ראשון ומתחילים לעקוב"
-            action={<Button title="הוספת חיסכון ראשון" icon="plus" onPress={openNew} />}
-          />
+        header={
+          <>
+            <TotalCard total={total} count={all.length} />
+            {place.error ? <AppText color={colors.negative}>{toHebrewError(place.error)}</AppText> : null}
+            {all.length === 0 ? (
+              <EmptyState
+                title="עדיין אין חסכונות"
+                subtitle="מוסיפים חיסכון ראשון ומתחילים לעקוב"
+                action={<Button title="הוספת חיסכון ראשון" icon="plus" onPress={() => openNew()} />}
+              />
+            ) : null}
+          </>
         }
-        renderItem={({ item }) => (
-          <SavingCard
-            saving={item}
-            onPress={() => router.push({ pathname: '/saving/[id]', params: { id: item.id } })}
-          />
-        )}
+        footer={
+          all.length > 0 || allLists.length > 0 ? (
+            <View style={styles.footer}>
+              <Button
+                title="רשימה חדשה"
+                icon="playlist-plus"
+                variant="secondary"
+                compact
+                onPress={() => setDialog('new')}
+              />
+              {all.length > 1 ? (
+                <AppText size="xs" color={colors.textMuted} align="center">
+                  לחיצה ארוכה על חיסכון וגרירה משנות את הסדר
+                </AppText>
+              ) : null}
+            </View>
+          ) : null
+        }
       />
     );
 
   return (
     <Screen title={household.data?.name ?? 'החסכונות שלנו'} right={settingsButton}>
+      {all.length > 0 ? (
+        <SearchBar
+          query={query}
+          type={type}
+          types={LOCATION_TYPES.filter((t) => all.some((s) => s.location_type === t))}
+          open={searching}
+          onOpen={() => setSearching(true)}
+          onQuery={setQuery}
+          onType={setType}
+          onClose={() => {
+            setSearching(false);
+            setQuery('');
+            setType(null);
+          }}
+        />
+      ) : null}
       {body}
-      {list.length > 0 ? (
+      {all.length > 0 && !searching ? (
         <Pressable
-          onPress={openNew}
+          onPress={() => openNew()}
           accessibilityRole="button"
           accessibilityLabel="חיסכון חדש"
           style={({ pressed }) => [styles.fab, physicalLeft(space(5)), pressed && styles.fabPressed]}
@@ -88,7 +176,33 @@ export default function Home() {
           <MaterialCommunityIcons name="plus" size={30} color={colors.primaryText} />
         </Pressable>
       ) : null}
+      <ListDialog target={dialog} onClose={() => setDialog(null)} />
     </Screen>
+  );
+}
+
+function SearchResults({
+  results,
+  listName,
+  onOpen,
+}: {
+  results: SavingWithBalance[];
+  listName: (s: SavingWithBalance) => string | undefined;
+  onOpen: (id: string) => void;
+}) {
+  if (results.length === 0) {
+    return <EmptyState icon="magnify-close" title="לא נמצאו חסכונות" subtitle="אפשר לנסות מילה אחרת או סוג אחר" />;
+  }
+  return (
+    <ScrollView
+      contentContainerStyle={styles.results}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+    >
+      {results.map((s) => (
+        <SavingCard key={s.id} saving={s} listName={listName(s)} onPress={() => onOpen(s.id)} />
+      ))}
+    </ScrollView>
   );
 }
 
@@ -107,37 +221,15 @@ function TotalCard({ total, count }: { total: number; count: number }) {
   );
 }
 
-function SavingCard({ saving, onPress }: { saving: SavingWithBalance; onPress: () => void }) {
-  return (
-    <Card onPress={onPress} accessibilityLabel={saving.purpose} style={styles.card}>
-      <View style={styles.cardRow}>
-        <View style={styles.iconBubble}>
-          <MaterialCommunityIcons name={locationIcon(saving.location_type)} size={24} color={colors.primary} />
-        </View>
-        <View style={styles.cardText}>
-          <AppText weight="bold" size="lg">
-            {saving.purpose}
-          </AppText>
-          <AppText color={colors.textMuted} size="sm">
-            {locationLabel(saving.location_type)} · {saving.institution}
-          </AppText>
-        </View>
-        <AmountText agorot={saving.balance_agorot} size="lg" />
-      </View>
-      {saving.goal_agorot ? <GoalLine balanceAgorot={saving.balance_agorot} goalAgorot={saving.goal_agorot} /> : null}
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
-  list: { paddingBottom: space(28), gap: space(3), flexGrow: 1 },
+  results: { paddingBottom: space(28), gap: space(3) },
+  footer: { gap: space(2), marginTop: space(2) },
   iconButton: { padding: space(1) },
   total: {
     backgroundColor: colors.primary,
     borderRadius: radius.lg,
     padding: space(6),
     gap: space(1),
-    marginBottom: space(3),
     overflow: 'hidden',
     ...shadow,
   },
@@ -150,17 +242,6 @@ const styles = StyleSheet.create({
     top: -60,
     ...physicalLeft(-50),
   },
-  card: { paddingVertical: space(4) },
-  cardRow: { flexDirection: row, alignItems: 'center', gap: space(3) },
-  iconBubble: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardText: { flex: 1, gap: 2 },
   fab: {
     position: 'absolute',
     bottom: space(8),

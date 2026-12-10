@@ -359,6 +359,71 @@ async function main() {
     { halfErr, rangeErr, onErr, estOutsider, estBalance, estFrom, estNegative, bothErrors, after9f },
   );
 
+  // 9g. Lists: private to the household
+  const newList = (client: SupabaseClient, name: string) =>
+    client.from('saving_lists').insert({ name }).select('id').single();
+  const { data: l1, error: l1Err } = await newList(A.client, 'ילדים');
+  const { data: l2 } = await newList(C.client, 'דירה');
+  const { data: lB } = await newList(B.client, 'זר');
+  const { data: bLists } = await B.client.from('saving_lists').select('id');
+  const { error: plantErr } = await B.client.from('saving_lists').insert({ name: 'פרוץ', household_id: hA.id });
+  const { data: bRename } = await B.client.from('saving_lists').update({ name: 'פרוץ' }).eq('id', l1?.id).select();
+  const { error: foreignListErr } = await A.client.from('savings').update({ list_id: lB?.id }).eq('id', s4);
+  const place = (client: SupabaseClient, saving: string, list: string | null, before: string | null) =>
+    client.rpc('place_saving', { p_saving_id: saving, p_list_id: list, p_before_id: before });
+  const { error: foreignPlaceErr } = await place(A.client, s4, lB?.id, null);
+  const { error: outsiderPlaceErr } = await place(B.client, s4, null, null);
+  check(
+    '9g. lists are private to the household',
+    !l1Err &&
+      bLists?.length === 1 &&
+      !!plantErr &&
+      (bRename?.length ?? 0) === 0 &&
+      errMsg(foreignListErr).includes('savings_list_fk') &&
+      errMsg(foreignPlaceErr).includes('LIST_NOT_FOUND') &&
+      errMsg(outsiderPlaceErr).includes('NOT_FOUND'),
+    { l1Err, bLists, plantErr, bRename, foreignListErr, foreignPlaceErr, outsiderPlaceErr },
+  );
+
+  // 9h. Order: placing, moving between lists, two phones at once, moving and deleting lists
+  const orderOf = async (list: string | null) => {
+    const q = A.client.from('savings_with_balance').select('id');
+    const { data } = await (list ? q.eq('list_id', list) : q.is('list_id', null))
+      .order('sort_index', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true });
+    return (data ?? []).map((r) => r.id as string);
+  };
+  const same = (a: unknown[], b: unknown[]) => JSON.stringify(a) === JSON.stringify(b);
+  const start = await orderOf(null); // by creation: savingId, s3, s4
+  const { error: p1 } = await place(A.client, s4, null, savingId);
+  const first = await orderOf(null);
+  await place(A.client, s3, l1?.id, null);
+  await place(C.client, savingId, l1?.id, s3);
+  const inL1 = await orderOf(l1?.id);
+  const race = await Promise.all([place(A.client, s4, l1?.id, savingId), place(C.client, s3, l1?.id, savingId)]);
+  const raced = await orderOf(l1?.id);
+  const { error: upErr } = await C.client.rpc('move_list', { p_list_id: l2?.id, p_up: true });
+  const { data: listRows } = await A.client.from('saving_lists').select('id').order('sort_index');
+  const { error: delListErr } = await C.client.from('saving_lists').delete().eq('id', l1?.id);
+  const afterDelete = await orderOf(null);
+  check(
+    '9h. order is shared and consistent; deleting a list keeps its savings',
+    same(start, [savingId, s3, s4]) &&
+      !p1 &&
+      same(first, [s4, savingId, s3]) &&
+      same(inL1, [savingId, s3]) &&
+      race.every((r) => !r.error) &&
+      raced.length === 3 &&
+      raced[2] === savingId &&
+      !upErr &&
+      same((listRows ?? []).map((r) => r.id), [l2?.id, l1?.id]) &&
+      !delListErr &&
+      afterDelete.length === 3,
+    { start, p1, first, inL1, race: race.map((r) => r.error), raced, upErr, listRows, delListErr, afterDelete },
+  );
+  await place(A.client, s4, l2?.id ?? null, null); // a filled list for check 13 (household deletion)
+
   // 10. Non-owner cannot manage
   const { error: regenErr } = await C.client.rpc('regenerate_invite_code');
   const { error: rmErr } = await C.client.rpc('remove_member', { p_user_id: A.id });

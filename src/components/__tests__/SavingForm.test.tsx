@@ -28,6 +28,49 @@ async function renderForm(over: object = {}) {
 }
 const save = () => fireEvent.press(screen.getByRole('button', { name: 'שמירת שינויים' }));
 
+describe('SavingForm list', () => {
+  const lists = [
+    { id: 'L1', name: 'ילדים', sort_index: 1, created_at: '' },
+    { id: 'L2', name: 'דירה', sort_index: 2, created_at: '' },
+  ] as never;
+  const renderWith = async (over: object, extra: object = {}) => {
+    const onSubmit = jest.fn();
+    await render(
+      <SavingForm
+        mode="edit"
+        initial={{ ...initial, ...over } as never}
+        lists={lists}
+        submitting={false}
+        onSubmit={onSubmit}
+        {...extra}
+      />,
+    );
+    return onSubmit;
+  };
+
+  it('moves to another list, or out of one', async () => {
+    const onSubmit = await renderWith({ list_id: 'L1' });
+    await fireEvent.press(screen.getByRole('radio', { name: 'דירה' }));
+    await save();
+    expect(onSubmit.mock.calls[0][0].list_id).toBe('L2');
+    await fireEvent.press(screen.getByRole('radio', { name: 'בלי רשימה' }));
+    await save();
+    expect(onSubmit.mock.calls[1][0].list_id).toBeNull();
+  });
+
+  it('does not touch the list when it was not changed', async () => {
+    const onSubmit = await renderWith({ list_id: 'L1' });
+    await save();
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('list_id');
+  });
+
+  it('starts in the list it was opened from', async () => {
+    const onSubmit = jest.fn();
+    await render(<SavingForm mode="create" lists={lists} initialListId="L2" submitting={false} onSubmit={onSubmit} />);
+    expect(screen.getByRole('radio', { name: 'דירה' }).props.accessibilityState).toMatchObject({ selected: true });
+  });
+});
+
 describe('SavingForm estimate', () => {
   it('turns the estimate on from today', async () => {
     const onSubmit = await renderForm();

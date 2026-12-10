@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SavingForm } from '@/components/SavingForm';
 import { Screen } from '@/components/Screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/States';
+import { useLists } from '@/data/lists';
 import { useSaving, useUpdateSaving } from '@/data/savings';
 import { toHebrewError } from '@/lib/errors';
 
@@ -11,6 +12,7 @@ export default function EditSaving() {
   const router = useRouter();
   const saving = useSaving(id);
   const update = useUpdateSaving();
+  const lists = useLists();
   // Opened directly (web refresh / deep link) there is no screen to go back to.
   const leave = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: '/saving/[id]', params: { id } });
@@ -26,6 +28,7 @@ export default function EditSaving() {
       <SavingForm
         mode="edit"
         initial={saving.data}
+        lists={lists.data ?? []}
         submitting={update.isPending}
         serverError={update.error ? toHebrewError(update.error) : null}
         onSubmit={(value) => update.mutate({ id, ...value }, { onSuccess: leave })}

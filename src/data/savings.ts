@@ -59,6 +59,8 @@ export function useCreateSaving() {
         // retry (that would create a duplicate). They can set it again from the edit screen.
         await supabase.from('savings').update(extras).eq('id', id);
       }
+      // Separate, so a list the partner just deleted doesn't also lose the fields above.
+      if (input.list_id) await supabase.from('savings').update({ list_id: input.list_id }).eq('id', id);
       return id;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.savings }),
@@ -83,6 +85,7 @@ export function useUpdateSaving() {
             : {}),
           ...(input.est_annual_pct !== undefined ? { est_annual_pct: input.est_annual_pct } : {}),
           ...(input.est_from !== undefined ? { est_from: input.est_from } : {}),
+          ...(input.list_id !== undefined ? { list_id: input.list_id } : {}),
         })
         .eq('id', id)
         .select('id');
