@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, useEffect, useRef, useState, type ComponentRef, type ReactElement, type ReactNode } from 'react';
 import {
   Animated,
-  ScrollView,
   StyleSheet,
   View,
   type LayoutChangeEvent,
   type RefreshControlProps,
 } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+// The gesture handler's ScrollView takes part in the same gesture arbitration as the drag handles.
+import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 
 import { colors, shadow, space } from '@/theme/tokens';
 
@@ -146,6 +146,17 @@ export function DraggableRows<T extends { key: string }>({
     onDragEnd?.();
   }
 
+  // Handed to every row once, so a re-render during the drag does not reconfigure the active gesture.
+  const handlers = useRef({ begin, move, end });
+  useEffect(() => {
+    handlers.current = { begin, move, end };
+  });
+  const [stable] = useState(() => ({
+    begin: (key: string, fingerY: number) => handlers.current.begin(key, fingerY),
+    move: (translation: number, fingerY: number) => handlers.current.move(translation, fingerY),
+    end: (dropped: boolean) => handlers.current.end(dropped),
+  }));
+
   const shown = drag?.rows ?? rows;
   const rest = drag ? shown.filter((r) => r.key !== drag.key) : [];
   const lineBefore = drag ? rest[drag.slot]?.key : undefined;
@@ -165,7 +176,9 @@ export function DraggableRows<T extends { key: string }>({
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
-        refreshControl={refreshControl}
+        // Pull-to-refresh (Android's SwipeRefreshLayout) grabs a finger moving down at the top of
+        // the list and cancels the drag, so it is off while a row is held.
+        refreshControl={refreshControl ? cloneElement(refreshControl, { enabled: drag === null }) : undefined}
       >
         {header}
         <View style={styles.rows}>
@@ -174,6 +187,9 @@ export function DraggableRows<T extends { key: string }>({
             return (
               <View
                 key={r.key}
+                // Never flattened: otherwise Android creates this view only when the held style
+                // (zIndex) appears, re-parents the row under it and cancels the drag that just began.
+                collapsable={false}
                 style={held ? styles.heldRow : undefined}
                 onLayout={(e: LayoutChangeEvent) => {
                   const { y, height } = e.nativeEvent.layout;
@@ -182,7 +198,7 @@ export function DraggableRows<T extends { key: string }>({
               >
                 {lineBefore === r.key ? <View style={[styles.line, styles.lineTop]} /> : null}
                 {canDrag(r) ? (
-                  <DragHandle rowKey={r.key} onBegin={begin} onMove={move} onEnd={end}>
+                  <DragHandle rowKey={r.key} onBegin={stable.begin} onMove={stable.move} onEnd={stable.end}>
                     <Animated.View
                       collapsable={false}
                       style={held ? [styles.held, { transform: [{ translateY: offset }, { scale: 1.03 }] }] : undefined}
